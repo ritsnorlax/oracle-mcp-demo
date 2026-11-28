@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oracle MCP Server — Detailed Flow</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,"Segoe UI",system-ui,sans-serif;
+  background:#0d1117;color:#e6edf3;
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;padding:28px 16px 52px;
+}
+h1{font-size:19px;font-weight:600;text-align:center;margin-bottom:4px;color:#e6edf3}
+.subtitle{font-size:12px;color:#57606a;text-align:center;margin-bottom:24px}
+
+/* ── Scenario tabs ── */
+.tabs{display:flex;gap:8px;margin-bottom:26px;flex-wrap:wrap;justify-content:center}
+.tab{
+  padding:6px 16px;border-radius:6px;border:1px solid #30363d;
+  background:#161b22;font-size:12px;cursor:pointer;color:#8b949e;transition:all .15s;
+}
+.tab:hover{background:#21262d;color:#e6edf3}
+.tab.active{background:#3b82d4;color:#fff;border-color:#3b82d4}
+
+/* ── Main layout ── */
+.main{width:100%;max-width:900px;display:flex;gap:16px}
+
+/* ── Left: diagram ── */
+.diagram{flex:1;min-width:0}
+
+/* ── Layer cards ── */
+.layer{
+  border:1.5px solid #30363d;border-radius:10px;
+  background:#161b22;padding:12px 14px;margin-bottom:10px;
+  transition:border-color .3s, box-shadow .3s;position:relative;
+  overflow:hidden;
+}
+.layer.hl-blue  {border-color:#3b82d4;box-shadow:0 0 0 3px rgba(59,130,212,.25)}
+.layer.hl-purple{border-color:#7c5cd8;box-shadow:0 0 0 3px rgba(124,92,216,.25)}
+.layer.hl-orange{border-color:#e06b2a;box-shadow:0 0 0 3px rgba(224,107,42,.25)}
+.layer.hl-green {border-color:#22a06b;box-shadow:0 0 0 3px rgba(34,160,107,.25)}
+.layer.hl-red   {border-color:#d1242f;box-shadow:0 0 0 3px rgba(209,36,47,.25)}
+
+.layer-header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.layer-icon{font-size:20px}
+.layer-title{font-size:13px;font-weight:600;color:#e6edf3}
+.layer-sub{font-size:11px;color:#57606a}
+
+.code-block{
+  background:#0d1117;border-radius:6px;padding:8px 10px;
+  font-size:11px;font-family:"Cascadia Code","Fira Code",Consolas,monospace;
+  color:#8b949e;line-height:1.7;overflow:hidden;max-height:0;
+  transition:max-height .4s ease, opacity .3s;opacity:0;
+}
+.code-block.open{max-height:200px;opacity:1}
+
+.code-line{color:#8b949e}
+.code-line .hl{color:#79c0ff}
+.code-line .val{color:#a5d6ff}
+.code-line .str{color:#a8d1a8}
+.code-line .kw {color:#ff7b72}
+.code-line .cmt{color:#57606a}
+.code-line .ok {color:#56d364}
+.code-line .err{color:#ff7b72}
+
+/* ── Arrow between layers ── */
+.arrow{
+  display:flex;align-items:center;justify-content:center;
+  height:28px;position:relative;
+}
+.arrow-line{width:2px;height:100%;background:#30363d;margin:0 auto;position:relative}
+.arrow-head{
+  position:absolute;bottom:-1px;left:50%;transform:translateX(-50%);
+  width:0;height:0;
+  border-left:5px solid transparent;border-right:5px solid transparent;
+  border-top:7px solid #30363d;
+}
+.arrow .pkt-fly{
+  position:absolute;left:50%;transform:translate(-50%,-50%);
+  padding:3px 9px;border-radius:12px;font-size:10px;font-weight:600;
+  opacity:0;white-space:nowrap;z-index:10;top:50%;
+  transition:top .6s cubic-bezier(0.4,0,0.2,1), opacity .2s;
+}
+.arrow .pkt-fly.show{opacity:1}
+
+/* ── Right: log panel ── */
+.log-col{width:280px;flex-shrink:0}
+.log-panel{
+  background:#0d1117;border:1px solid #30363d;border-radius:10px;
+  padding:14px;height:100%;min-height:460px;
+  display:flex;flex-direction:column;
+}
+.log-title{
+  font-size:10px;color:#57606a;text-transform:uppercase;
+  letter-spacing:.07em;font-weight:600;margin-bottom:10px;
+}
+.log-body{flex:1;overflow-y:auto;overflow-x:hidden}
+.log-entry{
+  font-size:11px;font-family:"Cascadia Code","Fira Code",Consolas,monospace;
+  line-height:1.9;opacity:0;transform:translateY(3px);
+  transition:opacity .25s,transform .25s;border-left:2px solid transparent;
+  padding-left:6px;margin-bottom:1px;
+}
+.log-entry.show{opacity:1;transform:translateY(0)}
+.log-entry.c-blue  {color:#79c0ff;border-color:#3b82d4}
+.log-entry.c-purple{color:#d2a8ff;border-color:#7c5cd8}
+.log-entry.c-orange{color:#ffa657;border-color:#e06b2a}
+.log-entry.c-green {color:#56d364;border-color:#22a06b}
+.log-entry.c-red   {color:#ff7b72;border-color:#d1242f}
+.log-entry.c-dim   {color:#57606a;border-color:transparent;padding-left:8px}
+
+/* ── Step desc ── */
+.step-desc{
+  margin-top:12px;font-size:12px;color:#8b949e;text-align:center;min-height:18px;
+}
+.dots{display:flex;gap:5px;justify-content:center;margin-top:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:#21262d;transition:background .3s}
+.dot.active{background:#3b82d4}
+.dot.done{background:#22a06b}
+.dot.err{background:#d1242f}
+
+/* ── Controls ── */
+.controls{display:flex;gap:10px;margin-top:18px;justify-content:center}
+.btn{
+  padding:8px 22px;border-radius:6px;border:1px solid #30363d;
+  background:#21262d;font-size:13px;cursor:pointer;color:#e6edf3;transition:background .15s;
+}
+.btn:hover{background:#30363d}
+.btn.primary{background:#3b82d4;border-color:#3b82d4;color:#fff}
+.btn.primary:hover{background:#2563ab}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.voice-on{background:#22a06b;border-color:#22a06b;color:#fff}
+.btn.voice-on:hover{background:#1a7f5a}
+
+.footer{margin-top:40px;font-size:11px;color:#57606a;text-align:center;
+  border-top:1px solid #21262d;padding-top:14px;width:100%;max-width:900px}
+</style>
+</head>
+<body>
+
+<h1>Oracle MCP Server — Detailed Flow</h1>
+<p class="subtitle">Click ▶ Play and watch each layer light up as the request travels through the system</p>
+
+<div class="tabs">
+  <button class="tab active" data-scenario="read">query_read (SELECT)</button>
+  <button class="tab" data-scenario="write">query_write (INSERT)</button>
+  <button class="tab" data-scenario="guard_noconfirm">Guard: missing confirm</button>
+  <button class="tab" data-scenario="guard_ddl">Guard: DDL blocked</button>
+</div>
+
+<div class="main">
+  <!-- ── Diagram column ── -->
+  <div class="diagram">
+
+    <!-- Layer 1: OS env -->
+    <div class="layer" id="layer-env">
+      <div class="layer-header">
+        <span class="layer-icon">💻</span>
+        <div>
+          <div class="layer-title">Your OS Environment</div>
+          <div class="layer-sub">Set once — before starting Bob</div>
+        </div>
+      </div>
+      <div class="code-block" id="code-env">
+        <div class="code-line"><span class="cmt"># PowerShell / bash</span></div>
+        <div class="code-line"><span class="kw">$env:</span><span class="hl">ORACLE_HOST</span>     = <span class="str">"db.example.com"</span></div>
+        <div class="code-line"><span class="kw">$env:</span><span class="hl">ORACLE_PORT</span>     = <span class="str">"1521"</span></div>
+        <div class="code-line"><span class="kw">$env:</span><span class="hl">ORACLE_SERVICE</span>  = <span class="str">"ORCL"</span></div>
+        <div class="code-line"><span class="kw">$env:</span><span class="hl">ORACLE_USER</span>     = <span class="str">"appuser"</span></div>
+        <div class="code-line"><span class="kw">$env:</span><span class="hl">ORACLE_PASSWORD</span> = <span class="str">"secret"</span></div>
+      </div>
+    </div>
+
+    <div class="arrow" id="arrow-env-bob">
+      <div class="arrow-line"><div class="arrow-head"></div></div>
+      <div class="pkt-fly" id="fly-env-bob" style="background:#57606a;color:#fff">env vars injected</div>
+    </div>
+
+    <!-- Layer 2: Bob / mcp.json -->
+    <div class="layer" id="layer-bob">
+      <div class="layer-header">
+        <span class="layer-icon">🤖</span>
+        <div>
+          <div class="layer-title">Bob (MCP Client)</div>
+          <div class="layer-sub">.bob/mcp.json — spawns the server process</div>
+        </div>
+      </div>
+      <div class="code-block" id="code-bob">
+        <div class="code-line"><span class="cmt">// .bob/mcp.json</span></div>
+        <div class="code-line"><span class="hl">"ORACLE_HOST"</span>: <span class="str">"${env:ORACLE_HOST}"</span>  <span class="cmt">→ db.example.com</span></div>
+        <div class="code-line"><span class="hl">"ORACLE_PORT"</span>: <span class="str">"${env:ORACLE_PORT}"</span>  <span class="cmt">→ 1521</span></div>
+        <div class="code-line"><span class="hl">"ORACLE_SERVICE"</span>: <span class="str">"${env:ORACLE_SERVICE}"</span> <span class="cmt">→ ORCL</span></div>
+        <div class="code-line"><span class="cmt">// Bob spawns:  uv run python -m oracle_mcp_server</span></div>
+      </div>
+    </div>
+
+    <div class="arrow" id="arrow-bob-server">
+      <div class="arrow-line"><div class="arrow-head"></div></div>
+      <div class="pkt-fly" id="fly-bob-server" style="background:#3b82d4;color:#fff">tool_call over stdio</div>
+    </div>
+
+    <!-- Layer 3: MCP Server -->
+    <div class="layer" id="layer-server">
+      <div class="layer-header">
+        <span class="layer-icon">⚙️</span>
+        <div>
+          <div class="layer-title">oracle-mcp-server (Python)</div>
+          <div class="layer-sub">server.py — validates, guards, executes</div>
+        </div>
+      </div>
+      <div class="code-block" id="code-server">
+        <div class="code-line" id="srv-line-startup"><span class="cmt"># Startup — reads env vars</span></div>
+        <div class="code-line" id="srv-line-dsn"><span class="hl">dsn</span> = oracledb.<span class="hl">makedsn</span>(<span class="val">HOST</span>, <span class="val">PORT</span>, service_name=<span class="val">SERVICE</span>)</div>
+        <div class="code-line" id="srv-line-pool"><span class="hl">pool</span> = await oracledb.<span class="hl">create_pool_async</span>(user, password, dsn)</div>
+        <div class="code-line" id="srv-line-guard" style="display:none"></div>
+        <div class="code-line" id="srv-line-exec"  style="display:none"></div>
+      </div>
+    </div>
+
+    <div class="arrow" id="arrow-server-db">
+      <div class="arrow-line"><div class="arrow-head"></div></div>
+      <div class="pkt-fly" id="fly-server-db" style="background:#e06b2a;color:#fff">SQL over TCP :1521</div>
+    </div>
+
+    <!-- Layer 4: Oracle DB -->
+    <div class="layer" id="layer-db">
+      <div class="layer-header">
+        <span class="layer-icon">🗄️</span>
+        <div>
+          <div class="layer-title">Oracle Database</div>
+          <div class="layer-sub">db.example.com:1521 / service ORCL</div>
+        </div>
+      </div>
+      <div class="code-block" id="code-db">
+        <div class="code-line" id="db-line-exec"></div>
+        <div class="code-line" id="db-line-result"></div>
+      </div>
+    </div>
+
+    <div class="arrow" id="arrow-db-server" style="transform:scaleY(-1)">
+      <div class="arrow-line"><div class="arrow-head"></div></div>
+      <div class="pkt-fly" id="fly-db-server" style="background:#bf8700;color:#fff;transform:translate(-50%,-50%) scaleY(-1)">rows / rowcount</div>
+    </div>
+
+  </div><!-- .diagram -->
+
+  <!-- ── Log column ── -->
+  <div class="log-col">
+    <div class="log-panel">
+      <div class="log-title">▸ Execution Log</div>
+      <div class="log-body" id="log-body"></div>
+    </div>
+  </div>
+</div><!-- .main -->
+
+<div class="step-desc" id="step-desc">Press ▶ Play to start</div>
+<div class="dots" id="dots"></div>
+
+<div class="controls">
+  <button class="btn primary" id="btn-play">▶ Play</button>
+  <button class="btn" id="btn-reset">↺ Reset</button>
+  <button class="btn" id="btn-voice" title="Toggle voiceover">🔇 Voice Off</button>
+</div>
+
+<div class="footer">Made with IBM Bob</div>
+
+<script>
+// ── Scenario data ──────────────────────────────────────────────────────────
+const S = {
+  read: [
+    {
+      desc: 'You set the five Oracle env vars in your shell before starting Bob',
+      layer: 'layer-env', hl: 'hl-blue', code: 'code-env',
+      log: [
+        {t:'$env:ORACLE_HOST = "db.example.com"', c:'c-blue'},
+        {t:'$env:ORACLE_PORT = "1521"',           c:'c-blue'},
+        {t:'$env:ORACLE_SERVICE = "ORCL"',        c:'c-blue'},
+        {t:'$env:ORACLE_USER = "appuser"',         c:'c-blue'},
+        {t:'$env:ORACLE_PASSWORD = "secret"',      c:'c-blue'},
+      ]
+    },
+    {
+      desc: 'Bob reads .bob/mcp.json, expands ${env:*} placeholders, spawns the Python process',
+      layer: 'layer-bob', hl: 'hl-blue', code: 'code-bob',
+      fly: 'fly-env-bob',
+      log: [
+        {t:'Bob: expanding ${env:ORACLE_*}…', c:'c-blue'},
+        {t:'Bob: spawning uv run python -m oracle_mcp_server', c:'c-blue'},
+        {t:'Bob: injecting 5 env vars into child process', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Server starts up — reads env vars, builds DSN, creates connection pool',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      fly: 'fly-bob-server',
+      serverLines: {
+        guard: null,
+        exec:  null
+      },
+      log: [
+        {t:'[oracle-mcp-server] Starting on stdio…', c:'c-purple'},
+        {t:'dsn = makedsn("db.example.com", 1521, service_name="ORCL")', c:'c-purple'},
+        {t:'pool = create_pool_async(user, password, dsn)', c:'c-purple'},
+        {t:'[oracle-mcp-server] Connection pool created.', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Bob calls query_read — tool_call travels over stdio to the server',
+      layer: 'layer-bob', hl: 'hl-blue',
+      fly: null,
+      log: [
+        {t:'Bob → tool_call: query_read', c:'c-blue'},
+        {t:'  sql: "SELECT * FROM employees WHERE dept=\'HR\'"', c:'c-dim'},
+        {t:'  max_rows: 10', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Server validates: sql must start with SELECT',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      serverLines: {
+        guard: '<span class="ok">✓ sql.upper().startswith("SELECT")  →  allowed</span>',
+        exec: null
+      },
+      log: [
+        {t:'server.py: validating query_read…', c:'c-purple'},
+        {t:'  ✓ starts with SELECT — guard passed', c:'c-green'},
+      ]
+    },
+    {
+      desc: 'Server acquires a pool connection and fires the SQL at Oracle',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      fly: 'fly-server-db',
+      serverLines: {
+        guard: '<span class="ok">✓ guard passed</span>',
+        exec: '<span class="hl">await cursor.execute</span>(sql)  <span class="cmt"># → Oracle</span>'
+      },
+      log: [
+        {t:'server.py: pool.acquire() → connection', c:'c-purple'},
+        {t:'cursor.execute("SELECT * FROM employees…")', c:'c-purple'},
+      ]
+    },
+    {
+      desc: 'Oracle executes the SELECT and returns 10 rows',
+      layer: 'layer-db', hl: 'hl-orange', code: 'code-db',
+      fly: 'fly-db-server',
+      dbLines: {
+        exec:   'Executing: SELECT * FROM employees WHERE dept=\'HR\'',
+        result: 'Fetched 10 row(s) → returning to server'
+      },
+      log: [
+        {t:'Oracle: query plan executed', c:'c-orange'},
+        {t:'Oracle: 10 rows fetched', c:'c-orange'},
+        {t:'Returning result set to server…', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Server serialises rows to JSON and returns them to Bob',
+      layer: 'layer-server', hl: 'hl-green', code: 'code-server',
+      serverLines: {
+        guard: '<span class="ok">✓ guard passed</span>',
+        exec:  '<span class="ok">result = [{EMP_ID:1,NAME:"Alice",…}, …]  10 rows</span>'
+      },
+      log: [
+        {t:'server.py: cursor.fetchmany(10)', c:'c-purple'},
+        {t:'Serialising to JSON…', c:'c-dim'},
+        {t:'→ Bob: TextContent JSON (isError: false)', c:'c-green'},
+      ]
+    },
+  ],
+
+  write: [
+    {
+      desc: 'You set the five Oracle env vars in your shell before starting Bob',
+      layer: 'layer-env', hl: 'hl-blue', code: 'code-env',
+      log: [
+        {t:'$env:ORACLE_HOST = "db.example.com"', c:'c-blue'},
+        {t:'$env:ORACLE_PORT = "1521"',            c:'c-blue'},
+        {t:'$env:ORACLE_SERVICE = "ORCL"',         c:'c-blue'},
+      ]
+    },
+    {
+      desc: 'Bob spawns the server, injects credentials from .bob/mcp.json',
+      layer: 'layer-bob', hl: 'hl-blue', code: 'code-bob',
+      fly: 'fly-env-bob',
+      log: [
+        {t:'Bob: expanding ${env:ORACLE_*}…', c:'c-blue'},
+        {t:'Bob: spawning server process', c:'c-blue'},
+      ]
+    },
+    {
+      desc: 'Server starts and builds the connection pool',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      fly: 'fly-bob-server',
+      log: [
+        {t:'[oracle-mcp-server] Starting on stdio…', c:'c-purple'},
+        {t:'pool = create_pool_async(user, password, dsn)', c:'c-purple'},
+        {t:'[oracle-mcp-server] Connection pool created.', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Bob calls query_write with confirm=true',
+      layer: 'layer-bob', hl: 'hl-blue',
+      log: [
+        {t:'Bob → tool_call: query_write', c:'c-blue'},
+        {t:"  sql: \"INSERT INTO orders(id,status) VALUES(99,'new')\"", c:'c-dim'},
+        {t:'  confirm: true', c:'c-green'},
+      ]
+    },
+    {
+      desc: 'Guard 1: confirm must be true — it is ✓',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      serverLines: {
+        guard: '<span class="ok">✓ Guard 1: confirm=true</span>',
+        exec: null
+      },
+      log: [
+        {t:'server.py: running guards…', c:'c-purple'},
+        {t:'  ✓ Guard 1: confirm=true — proceed', c:'c-green'},
+      ]
+    },
+    {
+      desc: 'Guard 2: not a SELECT — ✓   Guard 3: no DDL keyword — ✓',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      serverLines: {
+        guard: '<span class="ok">✓ G2: not SELECT  ✓ G3: no DDL</span>',
+        exec: null
+      },
+      log: [
+        {t:'  ✓ Guard 2: not a SELECT statement', c:'c-green'},
+        {t:'  ✓ Guard 3: no DDL keyword (INSERT ok)', c:'c-green'},
+      ]
+    },
+    {
+      desc: 'Server sends INSERT to Oracle over the pool connection',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      fly: 'fly-server-db',
+      serverLines: {
+        guard: '<span class="ok">✓ all guards passed</span>',
+        exec: '<span class="hl">await cursor.execute</span>(sql) + <span class="hl">conn.commit()</span>'
+      },
+      log: [
+        {t:"cursor.execute(\"INSERT INTO orders…\")", c:'c-purple'},
+        {t:'conn.commit()', c:'c-purple'},
+      ]
+    },
+    {
+      desc: 'Oracle executes the INSERT and confirms 1 row affected',
+      layer: 'layer-db', hl: 'hl-orange', code: 'code-db',
+      fly: 'fly-db-server',
+      dbLines: {
+        exec:   "Executing: INSERT INTO orders(id,status) VALUES(99,'new')",
+        result: 'rowcount = 1 → transaction committed'
+      },
+      log: [
+        {t:'Oracle: INSERT executed', c:'c-orange'},
+        {t:'Oracle: rowcount = 1', c:'c-orange'},
+      ]
+    },
+    {
+      desc: 'Server returns "1 row(s) affected" to Bob',
+      layer: 'layer-server', hl: 'hl-green',
+      serverLines: {
+        guard: '<span class="ok">✓ all guards passed</span>',
+        exec:  '<span class="ok">rows_affected = 1  →  "OK — 1 row(s) affected."</span>'
+      },
+      log: [
+        {t:'→ Bob: "OK — 1 row(s) affected."', c:'c-green'},
+        {t:'isError: false', c:'c-green'},
+      ]
+    },
+  ],
+
+  guard_noconfirm: [
+    {
+      desc: 'Bob calls query_write but forgets to pass confirm=true',
+      layer: 'layer-bob', hl: 'hl-blue',
+      log: [
+        {t:'Bob → tool_call: query_write', c:'c-blue'},
+        {t:"  sql: \"UPDATE employees SET salary=99999\"", c:'c-dim'},
+        {t:'  confirm: false  ← (default, not set)', c:'c-red'},
+      ]
+    },
+    {
+      desc: 'Guard 1 fires immediately — confirm is false, request rejected',
+      layer: 'layer-server', hl: 'hl-red', code: 'code-server',
+      serverLines: {
+        guard: '<span class="err">✗ Guard 1: confirm=false → REJECTED</span>',
+        exec: null
+      },
+      log: [
+        {t:'server.py: running guards…', c:'c-purple'},
+        {t:'  ✗ Guard 1: confirm is False — blocking', c:'c-red'},
+        {t:'  Oracle never contacted', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Server returns a prompt asking Bob to re-call with confirm=true',
+      layer: 'layer-bob', hl: 'hl-red',
+      log: [
+        {t:'→ Bob: TextContent (isError: false)', c:'c-orange'},
+        {t:'  "Mutation not executed."', c:'c-dim'},
+        {t:'  "Re-call with confirm=true to proceed."', c:'c-dim'},
+      ]
+    },
+  ],
+
+  guard_ddl: [
+    {
+      desc: 'Bob calls query_write with a DROP TABLE statement',
+      layer: 'layer-bob', hl: 'hl-blue',
+      log: [
+        {t:'Bob → tool_call: query_write', c:'c-blue'},
+        {t:'  sql: "DROP TABLE employees"', c:'c-red'},
+        {t:'  confirm: true', c:'c-green'},
+      ]
+    },
+    {
+      desc: 'Guard 1 passes (confirm=true), Guard 2 passes (not SELECT)',
+      layer: 'layer-server', hl: 'hl-purple', code: 'code-server',
+      serverLines: {
+        guard: '<span class="ok">✓ G1: confirm  ✓ G2: not SELECT</span>',
+        exec: null
+      },
+      log: [
+        {t:'server.py: running guards…', c:'c-purple'},
+        {t:'  ✓ Guard 1: confirm=true', c:'c-green'},
+        {t:'  ✓ Guard 2: not a SELECT', c:'c-green'},
+      ]
+    },
+    {
+      desc: 'Guard 3 catches "DROP" — DDL is blocked, Oracle never contacted',
+      layer: 'layer-server', hl: 'hl-red', code: 'code-server',
+      serverLines: {
+        guard: '<span class="err">✗ Guard 3: "DROP" is DDL → BLOCKED</span>',
+        exec: null
+      },
+      log: [
+        {t:'  ✗ Guard 3: first keyword = "DROP"', c:'c-red'},
+        {t:'  Blocked DDL set: DROP,TRUNCATE,ALTER,CREATE', c:'c-dim'},
+        {t:'  Oracle NEVER contacted ✓', c:'c-dim'},
+      ]
+    },
+    {
+      desc: 'Server returns an error — the database is completely protected',
+      layer: 'layer-bob', hl: 'hl-red',
+      log: [
+        {t:'→ Bob: TextContent', c:'c-red'},
+        {t:'  "DDL statement \'DROP\' is not permitted."', c:'c-dim'},
+        {t:'  isError: true', c:'c-red'},
+      ]
+    },
+  ]
+};
+
+// ── State ──────────────────────────────────────────────────────────────────
+let scenario = 'read';
+let stepIdx   = -1;
+let running   = false;
+let timers    = [];
+
+// ── Voice ──────────────────────────────────────────────────────────────────
+let voiceOn   = false;
+let voices    = [];
+let speaking  = false;
+
+function loadVoices(){
+  voices = window.speechSynthesis.getVoices();
+}
+loadVoices();
+if(window.speechSynthesis.onvoiceschanged !== undefined){
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function pickVoice(){
+  // Prefer a natural English voice; fall back gracefully
+  const prefs = ['Google UK English Female','Google US English','Microsoft Aria','Samantha','Karen','Moira','en-GB','en-US','en'];
+  for(const p of prefs){
+    const v = voices.find(v=> v.name.includes(p) || v.lang.startsWith(p));
+    if(v) return v;
+  }
+  return voices.find(v=>v.lang.startsWith('en')) || voices[0] || null;
+}
+
+function speak(text){
+  if(!voiceOn || !text) return Promise.resolve();
+  return new Promise(resolve=>{
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.voice = pickVoice();
+    utt.rate  = 0.95;
+    utt.pitch = 1.0;
+    utt.volume= 1.0;
+    utt.onend    = ()=>{ speaking=false; resolve(); };
+    utt.onerror  = ()=>{ speaking=false; resolve(); };
+    speaking = true;
+    window.speechSynthesis.speak(utt);
+  });
+}
+
+function stopSpeech(){
+  window.speechSynthesis.cancel();
+  speaking = false;
+}
+
+function toggleVoice(){
+  voiceOn = !voiceOn;
+  const btn = document.getElementById('btn-voice');
+  if(voiceOn){
+    btn.textContent = '🔊 Voice On';
+    btn.classList.add('voice-on');
+  } else {
+    btn.textContent = '🔇 Voice Off';
+    btn.classList.remove('voice-on');
+    stopSpeech();
+  }
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function wait(ms){ return new Promise(r=>{ const t=setTimeout(r,ms); timers.push(t); }); }
+function killTimers(){ timers.forEach(clearTimeout); timers=[]; }
+
+// ── Layer helpers ──────────────────────────────────────────────────────────
+const HLS = ['hl-blue','hl-purple','hl-orange','hl-green','hl-red'];
+
+function clearAllHl(){
+  ['layer-env','layer-bob','layer-server','layer-db'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el){ HLS.forEach(h=>el.classList.remove(h)); }
+  });
+}
+
+function openCode(codeId){
+  document.querySelectorAll('.code-block').forEach(el=>{ el.classList.remove('open'); });
+  if(codeId){ const el=document.getElementById(codeId); if(el) el.classList.add('open'); }
+}
+
+function setServerLines(lines){
+  if(!lines) return;
+  const g=document.getElementById('srv-line-guard');
+  const e=document.getElementById('srv-line-exec');
+  if(lines.guard !== undefined){
+    g.style.display = lines.guard ? '' : 'none';
+    if(lines.guard) g.innerHTML = lines.guard;
+  }
+  if(lines.exec !== undefined){
+    e.style.display = lines.exec ? '' : 'none';
+    if(lines.exec) e.innerHTML = lines.exec;
+  }
+}
+
+function setDbLines(lines){
+  if(!lines) return;
+  const ex=document.getElementById('db-line-exec');
+  const re=document.getElementById('db-line-result');
+  if(lines.exec)   ex.textContent = lines.exec;
+  if(lines.result) re.textContent = lines.result;
+}
+
+// ── Packet fly animation ───────────────────────────────────────────────────
+async function flyPacket(flyId){
+  if(!flyId) return;
+  const el=document.getElementById(flyId);
+  if(!el) return;
+  el.style.top='20%';
+  el.style.transition='none';
+  el.classList.add('show');
+  await wait(60);
+  el.style.transition='top .6s cubic-bezier(0.4,0,0.2,1), opacity .25s';
+  el.style.top='80%';
+  await wait(680);
+  el.classList.remove('show');
+  el.style.top='50%';
+}
+
+// ── Log helpers ────────────────────────────────────────────────────────────
+function appendLog(entries){
+  const body=document.getElementById('log-body');
+  entries.forEach((e,i)=>{
+    const div=document.createElement('div');
+    div.className='log-entry '+(e.c||'');
+    div.textContent=e.t;
+    body.appendChild(div);
+    setTimeout(()=>div.classList.add('show'), i*100);
+  });
+  setTimeout(()=>{ body.scrollTop=body.scrollHeight; }, entries.length*100+50);
+}
+
+// ── Dots ───────────────────────────────────────────────────────────────────
+function buildDots(count){
+  const c=document.getElementById('dots');
+  c.innerHTML='';
+  for(let i=0;i<count;i++){
+    const d=document.createElement('div');
+    d.className='dot';
+    c.appendChild(d);
+  }
+}
+function paintDots(active, isErr){
+  document.querySelectorAll('.dot').forEach((d,i)=>{
+    d.className='dot'+(i<active?' done': i===active?(isErr?' err':' active'):'');
+  });
+}
+
+// ── Run one step ────────────────────────────────────────────────────────────
+async function runStep(i){
+  const steps=S[scenario];
+  if(i>=steps.length) return false;
+  const step=steps[i];
+
+  const isErr = step.hl==='hl-red';
+  paintDots(i, isErr);
+  document.getElementById('step-desc').textContent=step.desc;
+
+  clearAllHl();
+  if(step.layer && step.hl){
+    const el=document.getElementById(step.layer);
+    if(el) el.classList.add(step.hl);
+  }
+
+  openCode(step.code||null);
+
+  if(step.serverLines) setServerLines(step.serverLines);
+  if(step.dbLines)     setDbLines(step.dbLines);
+  if(step.log)         appendLog(step.log);
+
+  // speak the description, then continue animation in parallel
+  const speechPromise = speak(step.desc);
+
+  if(step.fly) await flyPacket(step.fly);
+  else         await wait(300);
+
+  await Promise.all([speechPromise, wait(700)]);
+  stepIdx=i;
+  return true;
+}
+
+async function playAll(){
+  if(running) return;
+  running=true;
+  document.getElementById('btn-play').disabled=true;
+  document.getElementById('btn-play').textContent='⏸ Playing…';
+
+  const steps=S[scenario];
+  for(let i=stepIdx+1;i<steps.length;i++){
+    await runStep(i);
+  }
+
+  paintDots(steps.length, false);
+  document.getElementById('btn-play').textContent='✓ Done';
+  document.getElementById('btn-play').disabled=false;
+  running=false;
+}
+
+function reset(){
+  killTimers();
+  stopSpeech();
+  running=false; stepIdx=-1;
+  document.getElementById('log-body').innerHTML='';
+  document.getElementById('step-desc').textContent='Press ▶ Play to start';
+  clearAllHl();
+  openCode(null);
+  // reset server lines
+  const g=document.getElementById('srv-line-guard');
+  const e=document.getElementById('srv-line-exec');
+  if(g){g.style.display='none'; g.innerHTML='';}
+  if(e){e.style.display='none'; e.innerHTML='';}
+  // reset db lines
+  ['db-line-exec','db-line-result'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.textContent='';
+  });
+  // hide all packets
+  document.querySelectorAll('.pkt-fly').forEach(el=>el.classList.remove('show'));
+  buildDots(S[scenario].steps.length);
+  paintDots(-1,false);
+  document.getElementById('btn-play').textContent='▶ Play';
+  document.getElementById('btn-play').disabled=false;
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    scenario=tab.dataset.scenario;
+    reset();
+  });
+});
+
+document.getElementById('btn-play').addEventListener('click', playAll);
+document.getElementById('btn-reset').addEventListener('click', reset);
+document.getElementById('btn-voice').addEventListener('click', toggleVoice);
+
+reset();
+</script>
+</body>
+</html>
