@@ -133,6 +133,12 @@ h1{font-size:19px;font-weight:600;text-align:center;margin-bottom:4px;color:#e6e
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn.voice-on{background:#22a06b;border-color:#22a06b;color:#fff}
 .btn.voice-on:hover{background:#1a7f5a}
+#voice-select{
+  padding:7px 10px;border-radius:6px;border:1px solid #30363d;
+  background:#21262d;color:#e6edf3;font-size:12px;cursor:pointer;
+  max-width:200px;
+}
+#voice-select:focus{outline:none;border-color:#3b82d4}
 
 .footer{margin-top:40px;font-size:11px;color:#57606a;text-align:center;
   border-top:1px solid #21262d;padding-top:14px;width:100%;max-width:900px}
@@ -262,6 +268,7 @@ h1{font-size:19px;font-weight:600;text-align:center;margin-bottom:4px;color:#e6e
   <button class="btn primary" id="btn-play">▶ Play</button>
   <button class="btn" id="btn-reset">↺ Reset</button>
   <button class="btn" id="btn-voice" title="Toggle voiceover">🔇 Voice Off</button>
+  <select id="voice-select" title="Choose voice" style="display:none"></select>
 </div>
 
 <div class="footer">Made with IBM Bob</div>
@@ -565,8 +572,35 @@ let voiceOn   = false;
 let voices    = [];
 let speaking  = false;
 
+let selectedVoiceName = null; // null = auto-pick
+
+function populateVoiceSelect(){
+  voices = window.speechSynthesis.getVoices();
+  const sel = document.getElementById('voice-select');
+  if(!sel) return;
+  sel.innerHTML = '';
+  // Auto option first
+  const auto = document.createElement('option');
+  auto.value = '__auto__';
+  auto.textContent = '★ Auto (recommended)';
+  sel.appendChild(auto);
+  // All available voices
+  voices.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.name;
+    opt.textContent = `${v.name} (${v.lang})`;
+    sel.appendChild(opt);
+  });
+  // Restore previous selection if still available
+  if(selectedVoiceName){
+    sel.value = selectedVoiceName;
+    if(sel.value !== selectedVoiceName) sel.value = '__auto__';
+  }
+}
+
 function loadVoices(){
   voices = window.speechSynthesis.getVoices();
+  populateVoiceSelect();
 }
 loadVoices();
 if(window.speechSynthesis.onvoiceschanged !== undefined){
@@ -574,7 +608,12 @@ if(window.speechSynthesis.onvoiceschanged !== undefined){
 }
 
 function pickVoice(){
-  // Prefer a natural English voice; fall back gracefully
+  // If user picked a specific voice, use it
+  if(selectedVoiceName && selectedVoiceName !== '__auto__'){
+    const found = voices.find(v => v.name === selectedVoiceName);
+    if(found) return found;
+  }
+  // Auto: prefer a natural English voice
   const prefs = ['Google UK English Female','Google US English','Microsoft Aria','Samantha','Karen','Moira','en-GB','en-US','en'];
   for(const p of prefs){
     const v = voices.find(v=> v.name.includes(p) || v.lang.startsWith(p));
@@ -607,12 +646,15 @@ function stopSpeech(){
 function toggleVoice(){
   voiceOn = !voiceOn;
   const btn = document.getElementById('btn-voice');
+  const sel = document.getElementById('voice-select');
   if(voiceOn){
     btn.textContent = '🔊 Voice On';
     btn.classList.add('voice-on');
+    if(sel){ sel.style.display=''; populateVoiceSelect(); }
   } else {
     btn.textContent = '🔇 Voice Off';
     btn.classList.remove('voice-on');
+    if(sel) sel.style.display='none';
     stopSpeech();
   }
 }
@@ -791,6 +833,9 @@ document.querySelectorAll('.tab').forEach(tab=>{
 document.getElementById('btn-play').addEventListener('click', playAll);
 document.getElementById('btn-reset').addEventListener('click', reset);
 document.getElementById('btn-voice').addEventListener('click', toggleVoice);
+document.getElementById('voice-select').addEventListener('change', e=>{
+  selectedVoiceName = e.target.value;
+});
 
 reset();
 </script>
